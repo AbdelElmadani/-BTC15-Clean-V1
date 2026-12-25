@@ -1,0 +1,17 @@
+[Unit]
+Description=BTC15 Clean V1 paper research
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/btc15-clean-v1
+EnvironmentFile=-%h/.config/btc15-clean.env
+ExecStart=/usr/bin/python3 -B -u clean.py run
+Restart=on-failure
+RestartSec=20
+Nice=15
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
