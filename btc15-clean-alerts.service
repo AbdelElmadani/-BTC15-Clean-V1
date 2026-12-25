@@ -1,0 +1,15 @@
+[Unit]
+Description=Clean V1 paper Telegram notifications
+After=network-online.target btc15-clean.service
+
+[Service]
+WorkingDirectory=%h/btc15-clean-v1
+ExecStart=/usr/bin/python3 -B -u alerts.py run
+Restart=on-failure
+RestartSec=60
+Nice=15
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

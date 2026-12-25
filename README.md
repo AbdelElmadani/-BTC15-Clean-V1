@@ -103,3 +103,20 @@ within a version. For a separately named study use clean.py run --experiment NAM
 instead of the service while it is stopped. Never run two collectors.
 Use fresh unseen markets to validate changes and include losses, drawdown,
 pending results and coverage in every review.
+
+## Optional Telegram alerts
+
+Run `bash install-alerts.sh` after the collector is installed. The separate
+btc15-clean-alerts.service reads TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID from
+~/btc15-smart-bot/.env (literal values), respects TELEGRAM_ENABLED=false and
+only calls sendMessage. No polling of Telegram commands. The collector continues
+unchanged. Disable with `systemctl --user disable --now btc15-clean-alerts.service`.
+
+Every message begins with "clean b1". First activation sends one confirmation.
+New paper buys across the nine plans share one entry and one final per market.
+Only participating plans count. Unknown data or interrupted reviews can alert.
+Ordinary skips are silent. Daily figures at 00:10 New York use the previous
+close date, starting at activation, grouped by experiment and version.
+Late results appear as pending in that snapshot. Gross results exclude fees.
+The read-only study connection and private alerts.sqlite3 queue are separate.
+Delivery retries after errors. An ambiguous Telegram timeout can duplicate a send.
