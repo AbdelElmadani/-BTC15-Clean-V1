@@ -1,9 +1,9 @@
 """Pure, paired paper decisions. All distances are USD per BTC."""
 from math import isfinite, sqrt
 
-WINDOW = {"NORMAL": 60, "EARLY": 120, "EARLY_CONFIRMATION": 120, "VERY_EARLY": 270}
+WINDOW = 360
 STAKE = 100
-PLANS = ("clean_v2", "clean_v4c", "no_orange", "with_calm", "with_brake",
+PLANS = ("v5_dynamic", "v5_fixed", "no_orange", "with_calm", "with_brake",
          "with_edge", "with_reversal", "without_warning", "both_controls")
 
 
@@ -19,15 +19,17 @@ def candidate(price, target, seconds):
                 seconds=seconds, route=route, score=score, need=need, qualifies=score>=need)
 
 
-def width(route, cents):
-    if not route.startswith("EARLY"):
-        return 2000
-    ramp = min(10000,max(0,cents-4000))
-    return max(2000,min(6000,(cents*(100000+20*ramp)+500000)//1000000))
+def width(cents):
+    """V5 Dynamic. Scale 20% to 50% across $40 to $140, half-up to cents."""
+    if type(cents) is not int or cents < 0:
+        raise ValueError("Invalid distance")
+    ramp = min(10000, max(0, cents - 4000))
+    raw = (cents * (200000 + 30 * ramp) + 500000) // 1000000
+    return min(10000, max(2000, raw))
 
 
 def orange(rows, now, target, route):
-    start = now-WINDOW[route]
+    start = now-WINDOW
     points = [(t,p) for t,p in rows if start<=t<=now]
     if not points:
         return dict(quality="EMPTY")
@@ -35,10 +37,10 @@ def orange(rows, now, target, route):
     age, first, gap = now-points[-1][0], points[0][0]-start, max(gaps,default=0)
     ok = age<=1.5 and first<=1.5 and gap<=2.01 and all(g>0 for g in gaps)
     distances = [abs(round(p*100)-round(target*100)) for _,p in points]
-    band = width(route,distances[-1])
+    band = width(distances[-1])
     return dict(quality="OK" if ok else "INCOMPLETE",age=age,start_gap=first,max_gap=gap,
-                samples=len(points),nearest=min(distances)/100,v4c_width=band/100,
-                touch_v2=min(distances)<=2000,touch_v4c=min(distances)<=band)
+                samples=len(points),nearest=min(distances)/100,dynamic_width=band/100,fixed_width=20,seconds=WINDOW,
+                touch_fixed=min(distances)<=2000,touch_dynamic=min(distances)<=band)
 
 
 def brake(c, ask, rows):
@@ -101,6 +103,6 @@ def decide(d, plan):
     if plan!="no_orange":
         if o["quality"]!="OK":
             return "UNKNOWN_ORANGE"
-        if o["touch_v4c" if plan=="clean_v4c" else "touch_v2"]:
+        if o["touch_fixed" if plan=="v5_fixed" else "touch_dynamic"]:
             return "SKIP_ORANGE"
     return "PAPER_BUY"

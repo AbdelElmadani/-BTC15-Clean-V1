@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import sources as src
-from strategy import STAKE, PLANS, candidate, brake, orange, warning, decide
+from strategy import STAKE, PLANS, WINDOW, candidate, brake, orange, warning, decide
 
 ROOT=Path.home()/"btc15-clean-state"
 DB=ROOT/"study.sqlite3"
@@ -40,8 +40,13 @@ def finish(db,d,reason=None):
     if reason:
         d["failure"]=reason
     d["plans"]={name:decide(d,name) for name in PLANS}
+    # A restart may finalize a WAIT/REVIEW record from the previous release.
+    if reason in ("SKIP_CHANGED_RUN","INTERRUPTED","NO_REVIEW"):
+        old=db.execute("SELECT version FROM study WHERE ticker=?",(d["ticker"],)).fetchone()
+        if old and old[0]=="9ae2a6685482":
+            d["plans"]=dict.fromkeys(("clean_v2","clean_v4c",*PLANS[2:]),reason)
     save(db,d,"DONE")
-    log(d["ticker"],d["plans"]["clean_v2"],d["plans"]["clean_v4c"])
+    log(d["ticker"],*list(d["plans"].values())[:2])
 
 
 def review(db,d,path):
@@ -63,7 +68,7 @@ def review(db,d,path):
     d.update(checked=at,elapsed=at-start,quote_received=q["received"])
     if not 5<=at-start<=6.25 or d["book_request"]<start+5 or at-d["book_received"]>.35:
         return finish(db,d,"SKIP_TIMING")
-    rows=src.prices(at,272)
+    rows=src.prices(at,WINDOW+2)
     signals=src.signals(start,at)
     d["warning"]=warning(signals,start,at,side)
     d["calm"].append(src.calm(d,at))
@@ -227,16 +232,18 @@ def report(exp,export):
     for (run,v),rows in groups.items():
         print(run,v,"completed reviews/markets",len(rows))
         print("plan wins losses pending gross_USD max_drawdown skipped_by_controls")
-        for name in PLANS:
+        names=tuple(rows[0][0]["plans"]) if rows else PLANS
+        base=names[0]
+        for name in names:
             print(name,*summary(rows,name))
-        print("managed_v2",*summary(rows,"clean_v2",True))
-        print("V2 reasons",dict(Counter(d["plans"]["clean_v2"] for d,_,_ in rows)))
-        print("Settled paired changes vs clean_v2: plan added_W added_L removed_W removed_L delta_USD")
-        for name in PLANS[1:]:
+        print("managed_"+base,*summary(rows,base,True))
+        print(base+" reasons",dict(Counter(d["plans"][base] for d,_,_ in rows)))
+        print(f"Settled paired changes vs {base}: plan added_W added_L removed_W removed_L delta_USD")
+        for name in names[1:]:
             counts=[0]*4
             delta=0
             for d,r,_ in rows:
-                diff=int(d["plans"][name]=="PAPER_BUY")-int(d["plans"]["clean_v2"]=="PAPER_BUY")
+                diff=int(d["plans"][name]=="PAPER_BUY")-int(d["plans"][base]=="PAPER_BUY")
                 if diff and r:
                     value=pnl(d,r)
                     counts[(2 if diff<0 else 0)+int(value<0)]+=1
@@ -245,12 +252,13 @@ def report(exp,export):
     if export:
         with open(export,"x",newline="") as f:
             writer=csv.writer(f)
-            writer.writerow(["experiment","version","ticker","side","ask","depth","result","pnl_if_buy",*PLANS])
+            columns=list(dict.fromkeys(n for rows in groups.values() for d,_,_ in rows for n in d["plans"])) or PLANS
+            writer.writerow(["experiment","version","ticker","side","ask","depth","result","pnl_if_buy",*columns])
             for (run,v),rows in groups.items():
                 for d,r,_ in rows:
                     writer.writerow([run,v,d["ticker"],d.get("initial",{}).get("side"),d.get("ask"),
                                      d.get("depth"),r,pnl(d,r) if "PAPER_BUY" in d["plans"].values() else None,
-                                     *[d["plans"][n] for n in PLANS]])
+                                     *[d["plans"].get(n,"") for n in columns]])
 
 
 def doctor():
@@ -260,7 +268,7 @@ def doctor():
         raise SystemExit("No unique local market. Check the shared feed.")
     src.quote(path,m)
     at=time.time()
-    rows=src.prices(at,272)
+    rows=src.prices(at,WINDOW+2)
     sig=src.signals(at-5,at)
     if not warning(sig,at-5,at,"UP")["covered"]:
         raise SystemExit("Signals incomplete. Check shared hub and retry.")
@@ -283,6 +291,6 @@ if __name__=="__main__":
     if args.command=="doctor":
         doctor()
     elif args.command=="run":
-        run(args.experiment or "forward-01")
+        run(args.experiment or "forward-02")
     else:
         report(args.experiment,args.csv)

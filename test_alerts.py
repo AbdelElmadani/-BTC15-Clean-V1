@@ -26,6 +26,13 @@ class Alerts(unittest.TestCase):
         a.poll(self.db,self.out,t)
         return [s for s, in self.out.execute("SELECT body FROM queue WHERE body IS NOT NULL ORDER BY rowid")]
 
+    def test_previous_version(self):
+        self.d["plans"]={"clean_v2":"PAPER_BUY","clean_v4c":"PAPER_BUY"}
+        self.add("yes")
+        messages=self.messages(20000)
+        self.assertIn("clean_v2", messages[-1])
+        self.assertNotIn("v5_dynamic", messages[-1])
+
     def test_restart(self):
         self.add()
         self.assertEqual(len(self.messages()),2)
@@ -44,7 +51,7 @@ class Alerts(unittest.TestCase):
         self.d["plans"]["without_warning"]="PAPER_BUY"
         self.add("yes")
         self.assertIn("LOSS",self.messages()[-1])
-        self.assertNotIn("clean_v2",self.messages()[-1])
+        self.assertNotIn("v5_dynamic",self.messages()[-1])
 
     def test_skip(self):
         self.d["plans"]={p:"SKIP_WARNING" for p in a.PLANS}
@@ -53,7 +60,7 @@ class Alerts(unittest.TestCase):
 
     def test_daily(self):
         self.add("yes")
-        self.assertIn("clean_v4c 0/1/0 -100.00",self.messages(20000)[-1])
+        self.assertIn("v5_fixed 0/1/0 -100.00",self.messages(20000)[-1])
         self.assertEqual(len(self.messages(20001)),4)
 
     def test_issue(self):

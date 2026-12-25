@@ -17,7 +17,7 @@ def compare(study,paper):
     for exp,v,payload,r in read(study,"SELECT experiment,version,event,result FROM study WHERE state='DONE'"):
         d=json.loads(payload)
         k=d["ticker"]
-        for plan in ("clean_v2","clean_v4c"):
+        for plan in list(d["plans"])[:2]:
             c=stats[exp,v,plan]
             decision=d["plans"][plan]
             if k not in actual or decision in ("SKIP_STARTUP","INTERRUPTED","SKIP_CHANGED_RUN","NO_REVIEW") or decision.startswith("UNKNOWN_"):

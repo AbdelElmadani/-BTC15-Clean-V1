@@ -57,7 +57,7 @@ def send(credentials, body):
 
 
 def trade(d, result=None):
-    buyers = [p for p in PLANS if d["plans"][p]=="PAPER_BUY"]
+    buyers = [p for p in d["plans"] if d["plans"][p]=="PAPER_BUY"]
     if not buyers:
         return None
     c, o = d["final"], d["orange"]
@@ -70,6 +70,8 @@ def trade(d, result=None):
         f'Ask {d["ask"]:.4f} | Stake ${STAKE} per plan',
         f'Score {c["score"]:.2f} | Distance ${c["distance"]:+.2f}',
         f'Orange nearest {o.get("nearest","?")} ({o["quality"]}) | Calm {d["calm"][-1]}',
+        *([f'V5 360s | Dynamic ±${o.get("dynamic_width","?")} | Fixed ±$20']
+          if "v5_dynamic" in d["plans"] else []),
         "Plans " + ", ".join(buyers)])
 
 
@@ -109,8 +111,8 @@ def poll(db, out, now):
                 enqueue(out,k+"/buy",body)
                 if result in ("yes","no"):
                     enqueue(out,k+"/final",trade(d,result))
-            elif d["plans"]["clean_v2"].startswith(("UNKNOWN","INTERRUPTED","SKIP_OLD_QUOTE")):
-                enqueue(out,k+"/issue","⚠️ PAPER data issue\n"+k+"\n"+d["plans"]["clean_v2"])
+            elif next(iter(d["plans"].values())).startswith(("UNKNOWN","INTERRUPTED","SKIP_OLD_QUOTE")):
+                enqueue(out,k+"/issue","⚠️ PAPER data issue\n"+k+"\n"+next(iter(d["plans"].values())))
         out.execute("UPDATE meta SET cursor=?",(cursor,))
         midnight = datetime.fromisoformat(day).replace(tzinfo=NY)
         end = midnight + timedelta(days=1)
@@ -125,7 +127,7 @@ def poll(db, out, now):
                     groups.setdefault((exp,v),[]).append((d,r,s))
             for (exp,v),items in groups.items():
                 lines = [f"PAPER DAILY {day} ET | {exp} {v}", "By close | W/L/pending | gross USD"]
-                for name in PLANS:
+                for name in items[0][0]['plans']:
                     w,l,p,total,*_ = summary(items,name)
                     lines.append(f"{name} {w}/{l}/{p} {total:+.2f}")
                 enqueue(out,day+exp+v,"\n".join(lines))

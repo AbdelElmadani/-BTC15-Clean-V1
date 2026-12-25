@@ -68,18 +68,21 @@ contracts on a fixed $100 stake and no fees, slippage or guaranteed fills.
    tolerance and 2.01s maximum internal gap. Fail closed for missing inputs.
 3. PREVENT needs valid signal coverage, at least eight observations per second
    and no gaps above 350ms. An adverse warning requires $5 move and $10 lead.
-4. Orange rejects any touch on either side. V2 uses $20 over 60/120/270 seconds
-   for NORMAL/EARLY/VERY_EARLY. V4-C changes both EARLY windows only, scaling
-   10% to 30% across $40 to $140, bounded to $20–$60.
+4. V5 checks the 360 seconds ending at the final decision across all routes.
+   Any sample within the inclusive band on either side blocks. Dynamic uses
+   the latest absolute distance D to set one band for the entire window.
+   The rate is 20% up to $40, linear to 50% at $140, then 50%.
+   Round D times the rate half-up to cents and clamp to $20–$100.
+   Fixed uses ±$20. Incomplete history blocks both.
 5. Wait for an official finalized yes/no outcome. Pending stays separate.
 
 ## Experiments
 
-clean_v2 uses neither Market Calm nor Loss Brake as vetoes. clean_v4c changes
+v5_dynamic uses neither Market Calm nor Loss Brake as vetoes. v5_fixed changes
 only Orange. no_orange omits Orange. with_calm requires GREEN twice.
 with_edge and with_reversal test each brake. with_brake tests both.
 both_controls adds Calm and both brakes. without_warning still needs valid
-coverage and the five-second recheck. All variants except clean_v4c use V2
+coverage and the five-second recheck. All variants except v5_fixed use Dynamic
 unless Orange is explicitly omitted.
 
 Every plan shares one first candidate and one book snapshot. A veto cannot
@@ -91,7 +94,7 @@ unknown decisions, unfinished sessions and startup gaps. It compares against
 the existing $100 paper ledger on common tickers, including different sides
 and timing, so differences are descriptive.
 
-The managed_v2 row simulates waiting for settlement, stopping after the first
+The managed_v5_dynamic row simulates waiting for settlement, stopping after the first
 loss and pausing after a gross return of at least 6% until the next 23:00 New York.
 It uses observation time of settlement. The collector continues for research.
 This is independent of the real worker's net-of-fees controls.
@@ -120,3 +123,12 @@ close date, starting at activation, grouped by experiment and version.
 Late results appear as pending in that snapshot. Gross results exclude fees.
 The read-only study connection and private alerts.sqlite3 queue are separate.
 Delivery retries after errors. An ambiguous Telegram timeout can duplicate a send.
+
+
+## Upgrade to forward-02
+
+Restart both Clean units together after updating. The current partial market
+may be skipped. No database migration is needed. Historical rows retain
+their original plan names and version. V2 and V4C no longer run.
+The first two stored plans are the baseline and the Orange alternative.
+Compare only within the same experiment and version.
